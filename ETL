@@ -1,0 +1,76 @@
+import os
+import json
+import pandas as pd
+from openai import OpenAI
+
+# =========================
+# Config
+# =========================
+OUTPUT_JSON = "users_with_news.json"
+OUTPUT_CSV  = "users_with_news.csv"
+
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+
+# =========================
+# EXTRACT (Escolha 1 ou 2)
+# =========================
+
+# 🟢 Opção 1: dados direto no código (mais simples)
+users = [
+    {"id": 1, "name": "Naruto", "news": []},
+    {"id": 2, "name": "Hinata", "news": []},
+]
+
+# 🟡 Opção 2: ler do CSV (mais completo)
+# - Seu CSV precisa ter pelo menos: UserID e (idealmente) name
+# df = pd.read_csv("SDW2023.csv")
+# users = df.rename(columns={"UserID": "id"}).to_dict(orient="records")
+# for u in users:
+#     u.setdefault("name", f"Cliente {u['id']}")
+#     u.setdefault("news", [])
+
+# =========================
+# TRANSFORM (IA)
+# =========================
+ICON_URL = "https://digitalinnovationone.github.io/santander-dev-week-2023-api/icons/credit.svg"
+
+def generate_ai_news(user: dict) -> str:
+    prompt = (
+        f"Crie uma mensagem curta e personalizada para {user['name']} "
+        f"sobre a importância de investir. Máximo 100 caracteres. "
+        f"Tom: amigável, bancário, sem prometer ganhos."
+    )
+
+    # Responses API (recomendado para novos projetos)
+    resp = client.responses.create(
+        model="gpt-4.1-mini",  # pode trocar por outro modelo disponível na sua conta
+        input=prompt
+    )
+    return resp.output_text.strip()
+
+for user in users:
+    msg = generate_ai_news(user)
+    user["news"].append({
+        "icon": ICON_URL,
+        "description": msg
+    })
+    print(user["id"], user["name"], "->", msg)
+
+# =========================
+# LOAD (salvar localmente)
+# =========================
+
+# 1) JSON (mantém a estrutura completa)
+with open(OUTPUT_JSON, "w", encoding="utf-8") as f:
+    json.dump(users, f, ensure_ascii=False, indent=2)
+
+# 2) CSV (fica “planilhável”)
+rows = []
+for u in users:
+    last_news = u["news"][-1]["description"] if u.get("news") else ""
+    rows.append({"id": u["id"], "name": u.get("name", ""), "news": last_news})
+
+pd.DataFrame(rows).to_csv(OUTPUT_CSV, index=False, encoding="utf-8")
+
+print(f"\nSalvo em: {OUTPUT_JSON} e {OUTPUT_CSV}")
+
